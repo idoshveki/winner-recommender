@@ -44,11 +44,9 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: PYTHONPATH=. python -m v2.scripts.sync_v1_history
 
-      - name: Fetch latest odds
-        env:
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-        run: python src/data/fetch_odds.py
-
+      # No separate odds step: send_weekly.py fetches the latest odds itself
+      # before picking. A step here as well paid for the same odds twice,
+      # seconds apart.
       - name: Generate + send picks
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}

@@ -112,7 +112,19 @@ def get_fixtures_with_ids(days=5):
     return fixtures
 
 
+_FORM_CACHE = {}
+
+
 def get_league_form(team_id, tournament_id, venue, n=5):
+    # A team with two fixtures at the same venue in the 7-day window (a
+    # midweek round) would otherwise be fetched twice in one run.
+    key = (team_id, tournament_id, venue, n)
+    if key not in _FORM_CACHE:
+        _FORM_CACHE[key] = _league_form(team_id, tournament_id, venue, n)
+    return _FORM_CACHE[key]
+
+
+def _league_form(team_id, tournament_id, venue, n=5):
     """
     Compute form features for a team from their last n venue-specific league matches.
 
@@ -156,8 +168,11 @@ def get_league_form(team_id, tournament_id, venue, n=5):
                 "result": result, "gf": gf, "ga": ga,
                 "date": datetime.fromtimestamp(e["startTimestamp"]),
             })
-        # stop paging once we have enough
-        if len(all_matches) >= n * 3:
+        # Stop paging once we hold the 10 most recent venue matches - the most
+        # anything below reads (dr10, streaks). Pages run newest-first, so
+        # whatever older pages would add never enters last_10 or last_n. Was
+        # n * 3 = 15, which spent an extra call on some teams for no change.
+        if len(all_matches) >= max(n, 10):
             break
 
     if not all_matches:
