@@ -25,19 +25,18 @@ DB_PATH = ROOT / "data" / "db" / "winner.db"
 RAW_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
+# Only the four leagues v1 picks from, and only h2h (the Pinnacle draw and
+# H/A prices). Ligue 1, the European cups, qualifiers and the totals market
+# were fetched but never read by the weekly picks. Trimmed 2026-12-18 to fit
+# The Odds API's free plan: 4 credits per fetch instead of ~16.
 SPORTS = [
     "soccer_epl",
     "soccer_spain_la_liga",
     "soccer_germany_bundesliga",
     "soccer_italy_serie_a",
-    "soccer_france_ligue_one",
-    "soccer_uefa_champs_league",
-    "soccer_uefa_europa_league",
-    "soccer_uefa_europa_conference_league",
-    "soccer_fifa_world_cup_qualifiers_europe",
 ]
 
-MARKETS = ["h2h", "totals"]  # btts requires paid plan on some tiers
+MARKETS = ["h2h"]  # btts requires paid plan on some tiers
 
 BOOKMAKERS = "pinnacle,bet365,williamhill,unibet,betfair_ex_eu,onexbet"
 

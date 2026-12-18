@@ -426,7 +426,7 @@ GLOSSARY = {
                  "would actually have bet it.",
     "pending": "the match has not been played or settled yet. Not a loss.",
     "v1": "the original system. Still emails picks every Friday.",
-    "v2": "the rebuild. Records what it would pick but sends nothing.",
+    "v2": "the rebuild. Retired 18 Dec 2026, so it makes no new picks.",
     "backtest": "computed after the fact on past matches. Never money that was "
                 "actually at risk.",
 }
@@ -737,7 +737,7 @@ GLOSSARY = {
     "ROI": "Profit divided by everything staked.",
     "pending": "Not played or not settled yet. Not a loss.",
     "v1": "The original system. Still emails picks every Friday.",
-    "v2": "The rebuild. Records what it would pick, sends nothing.",
+    "v2": "The rebuild. Retired 18 Dec 2026, no new picks.",
 }
 
 

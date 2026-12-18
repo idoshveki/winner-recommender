@@ -87,6 +87,20 @@ NAME_MAP = {
     'Brighton & Hove Albion': 'Brighton',
 }
 
+# The Odds API -> SofaScore, applied to the odds side ONLY. The fixture list
+# comes from SofaScore, and the draw and H/A scorers look the match up in the
+# Pinnacle odds by exact name; any mismatch drops the match silently
+# (`if len(ph_odds) == 0: continue`). On 2026-12-18 that hid 5 of 39 fixtures
+# - all promoted sides - from the draw scorer. Each pair below was the only
+# unmatched name on each side of the same fixture, not a similarity guess.
+ODDS_NAME_MAP = {
+    'Deportivo La Coruña':           'Deportivo de A Coruña',
+    'Elversberg':                    'SV 07 Elversberg',
+    'Málaga':                        'Málaga CF',
+    'Real Racing Club de Santander': 'Real Racing Club',
+    'SC Paderborn':                  'SC Paderborn 07',
+}
+
 UNRELIABLE_HOME = {'Tottenham', 'Man United', 'Chelsea', 'Brighton',
                    'West Ham', 'Bournemouth'}
 
@@ -221,8 +235,10 @@ def generate_picks():
     sportapi_fixtures = get_fixtures_with_ids(days=7)
     print(f"  {len(sportapi_fixtures)} fixtures found across 4 leagues")
 
-    pinnacle_odds['home_team'] = pinnacle_odds['home_team'].map(lambda x: NAME_MAP.get(x, x))
-    pinnacle_odds['away_team'] = pinnacle_odds['away_team'].map(lambda x: NAME_MAP.get(x, x))
+    _odds_name = lambda x: NAME_MAP.get(ODDS_NAME_MAP.get(x, x), ODDS_NAME_MAP.get(x, x))
+    pinnacle_odds['home_team'] = pinnacle_odds['home_team'].map(_odds_name)
+    pinnacle_odds['away_team'] = pinnacle_odds['away_team'].map(_odds_name)
+    no_odds = []
 
     ha_picks, yc_picks, btts_picks, draw_picks = [], [], [], []
 
@@ -281,6 +297,7 @@ def generate_picks():
         pd_odds = p[p['outcome_name'] == 'Draw']['price'].values
 
         if len(ph_odds) == 0:
+            no_odds.append(f"{ht} vs {at} ({league})")
             continue
 
         ph_o = float(ph_odds[0])
@@ -352,6 +369,15 @@ def generate_picks():
         pick['ev'] = round(prob * pick['odds'] - 1, 3)
 
     # Filter BTTS by minimum EV
+    # Never silent: a fixture with no Pinnacle odds cannot be a draw pick, and
+    # the usual cause is a team spelled differently by the two APIs. Add the
+    # pair to ODDS_NAME_MAP (exact pairs only, never by similarity).
+    if no_odds:
+        print(f"  WARNING: {len(no_odds)} fixture(s) had no Pinnacle odds and "
+              f"were skipped by the draw/H-A scorers:")
+        for m in no_odds:
+            print(f"    {m}")
+
     btts_picks = [p for p in btts_picks if p.get('ev', 0) >= BTTS_MIN_EV]
 
     # ── Select best picks — decision tree ─────────────────────────────────
@@ -520,6 +546,14 @@ def format_email(best_ha, best_leg2, best_leg3, best_draw, all_ha, all_draws, al
                           best_draw['odds'], best_draw['why'], "#7c3aed")
     else:
         body += f'<p style="color:{GRAY}">No qualifying draw this week — skip Slip 2.</p>'
+    # Every draw that cleared the same bar, not only the top one. The bar is
+    # unchanged; this only stops hiding the 2nd, 3rd... qualifier.
+    if all_draws and len(all_draws) > 1:
+        body += section_title(f"All {len(all_draws)} qualifying draws (same bar, sorted by Pinnacle draw probability)")
+        rows = [(p['match'], p.get('league',''), p.get('kickoff','')[:10],
+                 f"{p['odds']:.2f}", f"{p['conf']:.0f}%")
+                for p in all_draws]
+        body += _table(["Match","League","Kickoff","Odds","Draw prob"], rows)
 
     # ── ALL CANDIDATES ────────────────────────────────────────────────────────
     body += (f'<h2 style="margin:24px 0 14px;font-size:15px;font-weight:800;'
@@ -538,7 +572,7 @@ def format_email(best_ha, best_leg2, best_leg3, best_draw, all_ha, all_draws, al
     if all_yc:
         body += section_title("YC Over 3.5 — all leagues (sorted by predicted cards)")
         rows = []
-        for p in all_yc[:8]:
+        for p in all_yc:
             ev_str = f"+{p['ev']:.1%}" if p.get('ev', 0) >= 0 else f"{p['ev']:.1%}"
             rows.append((p['match'], p.get('league',''), p.get('kickoff','')[:10],
                          f"{p.get('conf', p.get('yc_pred', 0)):.1f}",

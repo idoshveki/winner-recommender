@@ -6,6 +6,10 @@ Two systems live in this repo.
   it emails picks every Friday (`[v1] Winner Picks …`) via four GitHub Actions.
 - **v2** — everything under `v2/`. A rebuild that became an investigation.
   Postgres on Supabase, 8,700+ matches, models, a validated test harness.
+  **v2's model is retired (2026-12-18)**: the user judged v1 better. Its
+  odds-event linking, price fetch, picker and Friday email no longer run, so
+  v2 spends no Odds API credits. What still runs under `v2/` is v1's plumbing:
+  results/fixtures ingest, v1 pick tracking and settlement, and the dashboard.
 
 **Read `v2/docs/FINDINGS.md` before proposing any strategy.** Every measurement
 is recorded there with the number that killed it. This file summarises.
@@ -122,10 +126,10 @@ at both ends of that spread. The "lands" column is what to expect.
 | workflow | cron (UTC) | lands (UTC) | does |
 |---|---|---|---|
 | `v1 — Fetch Odds` | `0 20 * * *` | 00:30–03:50 | works; prunes `odds_raw` and refuses to pass 90 MB |
-| `v2 — daily` | `0 21 * * *` | 01:30–04:50 | results → reconcile → fixtures → link odds events → prices → track/settle v1 → v2 picks → settle → assert → dashboard |
+| `daily — results, v1 record, dashboard` (`v2-daily.yml`) | `0 21 * * *` | 01:30–04:50 | results → reconcile → fixtures → track/settle v1 → settle → assert → dashboard. SofaScore + Supabase only, no Odds API |
 | `v2 — publish dashboard` | `0 1 * * *` | 05:30–08:50 | rebuilds the page itself and deploys to Pages |
 | `v1 — Send Weekly Picks` | `0 1 * * 5` | 05:30–08:50 | syncs history from Postgres, then emails picks (no measured edge) |
-| `v2 — email weekly picks` | `0 1 * * 5` | 05:30–08:50 | emails what the picker recorded (reads the DB, never recomputes) |
+| `v2 — email weekly picks` | manual only | — | retired 2026-12-18 with v2's picker |
 | `v1 — Fetch Match Results` | disabled | — | **broken since March** — reads gitignored CSVs, never wrote a row. Superseded by the Postgres sync |
 | `v1 — Auto-fill Pick Results` | disabled | — | broken, depended on the above |
 
@@ -137,11 +141,11 @@ because a status spelling was unmapped.
 
 v2's picker records what it *would* bet plus a `qualifies` flag, so v1 (picks
 every week) and v2 (picks only on a passing gate) can be compared over a
-season. Since 9 Oct 2026 it also emails those recorded picks on Fridays — it
+season. (Retired 2026-12-18; the code is kept, nothing schedules it.) From 9 Oct to 18 Dec 2026 it also emailed those recorded picks on Fridays — it
 **reads the database rather than recomputing**, because an email that could
 disagree with the tracked record would make the record worthless.
 
-v1's Friday job now calls `v2/scripts/sync_v1_history.py` first, so both
+v1's Friday job now calls `v2/scripts/sync_v1_history.py` first — this is why the daily ingest must keep running even with v2's model retired, so both
 systems run on the same current results. Before that, v1's yellow-card
 averages came from a table frozen at 2026-03-09 and its `yc_pred >= 6.0` gate
 had been unreachable for seven months — v1 could not emit a card pick at all,

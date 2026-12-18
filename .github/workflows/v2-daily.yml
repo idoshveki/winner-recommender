@@ -1,4 +1,7 @@
-# v2 daily maintenance.
+# Daily maintenance. v2's model is retired (2026-12-18); what is left here is
+# the plumbing v1 runs on: results and fixtures from SofaScore into Postgres,
+# v1 pick tracking and settlement, and the betting-record dashboard. v1's
+# Friday job copies its match history out of this same database.
 #
 # This exists for two reasons at once, and the second is the one that keeps
 # biting us:
@@ -15,7 +18,7 @@
 # stops, re-enable it on the Actions tab - and remember the database clock
 # starts ticking again the moment this stops running.
 
-name: v2 — daily (ingest + freshness + dashboard)
+name: daily — results, v1 record, dashboard
 
 on:
   schedule:
@@ -55,8 +58,10 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     env:
       # ODDS_API_KEY is deliberately absent: nothing in this job calls the odds
-      # API, and an unused secret in the job environment is only exposure. Add
-      # it here if a pricing step is ever added.
+      # API. v2's model steps (odds-event linking, cards/corners prices, v2
+      # picks) were the only callers and were removed on 2026-12-18, when v2
+      # was retired in favour of v1. Do not add them back without a reason
+      # that survives "Gates any new strategy must clear" in CLAUDE.md.
       DATABASE_URL:      ${{ secrets.DATABASE_URL }}
       SOFASCORE_API_KEY: ${{ secrets.SOFASCORE_API_KEY }}
       PYTHONPATH:        .
@@ -106,29 +111,6 @@ jobs:
           set -o pipefail
           PYTHONPATH=. python -m v2.ingest.fixtures --days 10 2>&1 | tee /tmp/fixtures.log
 
-      # Both the price fetch and the picker require odds_api_event_id, and
-      # nothing in this job ever wrote one - so the fixture table could fill up
-      # and the picker would still see "0 upcoming fixtures". Costs 0 credits.
-      - name: Link fixtures to Odds API events
-        id: mapodds
-        continue-on-error: true
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-        run: |
-          set -o pipefail
-          PYTHONPATH=. python -m v2.scripts.map_odds_events 2>&1 | tee /tmp/mapped.log
-
-      - name: Fetch cards and corners prices
-        id: prices
-        continue-on-error: true
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-        run: |
-          set -o pipefail
-          PYTHONPATH=. python -m v2.ingest.prices --days 8 2>&1 | tee /tmp/prices.log
-
       - name: Record and settle v1's live picks
         id: picks
         continue-on-error: true
@@ -136,13 +118,10 @@ jobs:
           set -o pipefail
           python -m v2.ingest.v1_picks 2>&1 | tee /tmp/picks.log
 
-      # Settle BEFORE picking. The cap counts unsettled picks, so a bet
-      # graded by this morning's results must free its slot in the same run -
-      # otherwise yesterday's finished matches would still be blocking today's
-      # picks and the cap would drift upward in effect.
       # Settles pending picks from EITHER system by match_id. v1's picks were
       # settled as a side effect of re-reading v1's SQLite; v2's had no settler
-      # at all, so two sat pending with results already in the database.
+      # at all, so two sat pending with results already in the database. v2 no
+      # longer makes picks, but this still grades v1's and any v2 picks left open.
       - name: Settle any pending picks
         id: settle
         continue-on-error: true
@@ -151,20 +130,6 @@ jobs:
         run: |
           set -o pipefail
           PYTHONPATH=. python -m v2.ingest.settle 2>&1 | tee /tmp/settle.log
-
-      # v2's own picks: recorded, never emailed. Most weeks nothing clears the
-      # edge gate, which is the finding rather than a failure - and recording
-      # the top-ranked pick anyway makes v1 and v2 comparable over a season.
-      - name: Generate and record v2 picks
-        id: v2picks
-        continue-on-error: true
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          SOFASCORE_API_KEY: ${{ secrets.SOFASCORE_API_KEY }}
-        run: |
-          set -o pipefail
-          PYTHONPATH=. python -m v2.recommend.picks --days 8 2>&1 | tee /tmp/v2picks.log
 
       # Not "is the newest result recent" - that cannot tell a broken ingest
       # from an international break, and an 18-day gap in fixtures produced 11
@@ -236,10 +201,7 @@ jobs:
           for pair in \
             "ingest-results:${{ steps.ingest.outcome }}" \
             "ingest-fixtures:${{ steps.fixtures.outcome }}" \
-            "map-odds-events:${{ steps.mapodds.outcome }}" \
-            "fetch-prices:${{ steps.prices.outcome }}" \
             "track-v1-picks:${{ steps.picks.outcome }}" \
-            "v2-picks:${{ steps.v2picks.outcome }}" \
             "settle-picks:${{ steps.settle.outcome }}" \
             "assert-results:${{ steps.assert.outcome }}"
           do
